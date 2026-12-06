@@ -11,7 +11,10 @@
     --sws-text: var(--SmartThemeBodyColor, #dcdcd2);
     --sws-muted: color-mix(in srgb, var(--SmartThemeBodyColor, #dcdcd2) 60%, transparent);
     --sws-border: var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.12));
-    --sws-bg: var(--SmartThemeBlurTintColor, rgba(23, 23, 28, 0.96));
+    --sws-solid: #17171c; /* непрозрачная подложка, JS меняет на светлую для светлых тем */
+    --sws-tint: var(--SmartThemeBlurTintColor, rgba(23, 23, 28, 0.96));
+    /* оттенок темы поверх сплошного цвета: окно всегда непрозрачное, даже если тема задаёт прозрачный фон */
+    --sws-bg: linear-gradient(var(--sws-tint), var(--sws-tint)), var(--sws-solid);
     --sws-card: color-mix(in srgb, var(--SmartThemeBodyColor, #dcdcd2) 5%, transparent);
     --sws-radius: 10px;
 }
@@ -22,7 +25,8 @@
     position: fixed;
     right: 18px;
     bottom: 120px;
-    z-index: 3000;
+    /* темы часто поднимают свои элементы на z-index 9999+, поэтому берём почти максимум */
+    z-index: 2147482000;
     width: 44px;
     height: 44px;
     border-radius: 50%;
@@ -50,11 +54,12 @@
 .sws-overlay {
     position: fixed;
     inset: 0;
-    z-index: 3100;
+    z-index: 2147483000;
+    isolation: isolate;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(0, 0, 0, 0.55);
+    background: rgba(0, 0, 0, 0.7);
     backdrop-filter: blur(2px);
     color: var(--sws-text);
     font-size: calc(var(--mainFontSize, 15px) * 0.95);
@@ -72,6 +77,13 @@
     border-radius: 14px;
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
     overflow: hidden;
+    text-align: left;
+    line-height: 1.35;
+}
+
+/* уведомления SillyTavern должны быть видны поверх панели */
+body:has(.sws-overlay) #toast-container {
+    z-index: 2147483600 !important;
 }
 
 .sws-header {
@@ -859,11 +871,55 @@
 /* ── мобильная раскладка ── */
 
 @media (max-width: 760px) {
+    .sws-overlay {
+        align-items: stretch;
+        justify-content: stretch;
+        backdrop-filter: none;
+    }
+
     .sws-window {
-        width: 100vw;
-        height: 100dvh;
+        position: fixed;
+        inset: 0;
+        width: auto;
+        height: auto;
         border-radius: 0;
         border: none;
+        box-shadow: none;
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    .sws-header {
+        padding: 8px 10px;
+        gap: 8px;
+        flex-wrap: nowrap;
+    }
+
+    .sws-brand span {
+        display: none;
+    }
+
+    .sws-header-info {
+        flex-wrap: nowrap;
+        overflow: hidden;
+    }
+
+    .sws-header-info .sws-pill:first-child {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .sws-header-info .sws-pill {
+        flex: 0 1 auto;
+        font-size: 0.8em;
+    }
+
+    .sws-header-actions {
+        flex-shrink: 0;
+    }
+
+    .sws-header-actions .sws-btn span {
+        display: none;
     }
 
     .sws-body {
@@ -879,11 +935,12 @@
         border-bottom: 1px solid var(--sws-border);
         padding: 6px;
         flex-shrink: 0;
+        scrollbar-width: none;
     }
 
     .sws-tab {
         flex-shrink: 0;
-        padding: 6px 10px;
+        padding: 8px 12px;
     }
 
     .sws-tab span {
@@ -894,19 +951,56 @@
         display: inline;
     }
 
-    .sws-header-actions .sws-btn span {
-        display: none;
-    }
-
     .sws-content {
         padding: 12px;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
     }
 
-    .sws-cards {
+    .sws-cards,
+    .sws-profile-grid {
         grid-template-columns: 1fr;
     }
 
+    .sws-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .sws-modal {
+        padding: 0;
+        align-items: stretch;
+    }
+
+    .sws-modal-box {
+        border-radius: 0;
+        border: none;
+    }
+
     .sws-textarea {
-        min-height: 50dvh;
+        min-height: 0;
+    }
+
+    .sws-launcher {
+        bottom: 160px;
+        right: 12px;
+    }
+}
+
+@media (max-width: 760px) {
+    .sws-modal-head b {
+        flex: 1;
+    }
+
+    .sws-modal-head .sws-hint {
+        order: 3;
+        flex-basis: 100%;
+    }
+}
+
+@media (max-width: 760px) {
+    .sws-header-actions .sws-btn {
+        min-width: 38px;
+        min-height: 38px;
+        justify-content: center;
     }
 }

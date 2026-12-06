@@ -73,6 +73,7 @@ export function openPanel(tab) {
                 <div class="sws-modal-host"></div>
             </div>`;
         document.body.appendChild(root);
+        applyThemeBase(root);
         root.addEventListener('click', onClick);
         root.addEventListener('change', onChange);
         root.addEventListener('input', onInput);
@@ -82,6 +83,22 @@ export function openPanel(tab) {
     }
     refreshAlcoveInfo().then(() => isOpen() && render());
     render();
+}
+
+/**
+ * Темы SillyTavern часто задают полупрозрачный фон, и сквозь окно просвечивает чат.
+ * Подкладываем сплошной цвет: тёмный для светлого текста темы, светлый — для тёмного.
+ */
+function applyThemeBase(el) {
+    try {
+        const probe = document.createElement('span');
+        probe.style.color = 'var(--SmartThemeBodyColor, #dcdcd2)';
+        el.appendChild(probe);
+        const [r, g, b] = (getComputedStyle(probe).color.match(/[\d.]+/g) || [220, 220, 210]).map(Number);
+        probe.remove();
+        const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+        el.style.setProperty('--sws-solid', luminance > 0.5 ? '#17171c' : '#f3f2f5');
+    } catch { /* оставляем тёмную подложку по умолчанию */ }
 }
 
 export function closePanel() {

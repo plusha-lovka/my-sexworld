@@ -8,6 +8,7 @@ const DEFAULTS = Object.freeze({
     showLauncher: true,
     syncLanguage: true,
     autoApplyCharProfile: true,
+    theme: 'auto', // 'auto' | 'paper' | 'ink'
     lastTab: 'home',
     launcherPos: null,
     customProfiles: [],

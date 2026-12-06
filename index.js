@@ -2,7 +2,7 @@
 
 import { eventSource, event_types } from './src/st.js';
 import { getSettings, saveSettings, getCurrentCharacter } from './src/settings.js';
-import { openPanel, togglePanel, refresh, applyProfile, findProfile } from './src/ui.js';
+import { openPanel, togglePanel, refresh, applyProfile, findProfile, ensureFonts } from './src/ui.js';
 import { detectPreset, isReady } from './src/preset.js';
 
 const LOG = '[SexWorld Suite]';
@@ -21,7 +21,10 @@ function setupLauncher() {
         btn.id = 'sws-launcher';
         btn.className = 'sws-launcher';
         btn.title = 'SexWorld Suite';
-        btn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i>';
+        btn.setAttribute('role', 'button');
+        btn.setAttribute('aria-label', 'Открыть SexWorld Suite');
+        btn.innerHTML = '<span>S</span>';
+        ensureFonts();
         document.body.appendChild(btn);
         makeDraggable(btn);
     }
@@ -31,8 +34,8 @@ function setupLauncher() {
 function placeLauncher(btn) {
     const pos = getSettings().launcherPos;
     if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)) {
-        const x = Math.min(Math.max(0, pos.x), window.innerWidth - 48);
-        const y = Math.min(Math.max(0, pos.y), window.innerHeight - 48);
+        const x = Math.min(Math.max(0, pos.x), window.innerWidth - (btn.offsetWidth || 48));
+        const y = Math.min(Math.max(0, pos.y), window.innerHeight - (btn.offsetHeight || 62));
         Object.assign(btn.style, { left: `${x}px`, top: `${y}px`, right: 'auto', bottom: 'auto' });
     } else {
         Object.assign(btn.style, { left: '', top: '', right: '', bottom: '' });

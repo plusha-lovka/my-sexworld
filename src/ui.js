@@ -13,13 +13,56 @@ import {
 import { getSettings, saveSettings, getCurrentCharacter } from './settings.js';
 import { getContext } from './st.js';
 
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+
 const TABS = [
     { id: 'home', title: 'Главная', icon: 'fa-house' },
     ...SECTIONS.map(s => ({ id: s.id, title: s.title, icon: s.icon })),
     { id: 'profiles', title: 'Профили', icon: 'fa-layer-group' },
     { id: 'all', title: 'Все промпты', icon: 'fa-list-ol' },
     { id: 'help', title: 'Справка', icon: 'fa-circle-question' },
-];
+].map((t, i) => ({ ...t, num: ROMAN[i] || String(i + 1) }));
+
+const FONTS_URL = 'https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&family=Great+Vibes&family=IBM+Plex+Mono:wght@400;500&display=swap';
+
+/** Шрифты оформления: антиква, каллиграфия для знака и моноширинный для меток. */
+export function ensureFonts() {
+    if (document.getElementById('sws-fonts')) return;
+    const link = document.createElement('link');
+    link.id = 'sws-fonts';
+    link.rel = 'stylesheet';
+    link.href = FONTS_URL;
+    document.head.appendChild(link);
+}
+
+// Декор: росчерк в шапке, гребень над зеркалом, уголки рамки. Всё рисуется currentColor.
+const FLOURISH_SVG = `<svg class="sws-flourish sws-flourish-top" aria-hidden="true" viewBox="0 0 700 120" preserveAspectRatio="none" fill="none" stroke="currentColor" stroke-linecap="round">
+    <path d="M10 70 C 110 -10, 210 10, 250 60 C 280 100, 230 120, 210 95 C 190 70, 250 20, 350 40 C 450 60, 500 5, 580 25 C 640 40, 600 90, 570 75 C 545 62, 610 20, 710 30" stroke-width="1.2"/>
+</svg>`;
+
+const CREST_SVG = `<svg class="sws-crest" aria-hidden="true" viewBox="0 0 160 60" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
+    <path d="M80 56 C70 40 56 38 48 44 C40 50 44 60 52 58 C58 56 56 48 50 50"/><path d="M80 56 C90 40 104 38 112 44 C120 50 116 60 108 58 C102 56 104 48 110 50"/>
+    <path d="M80 54 C74 36 76 18 80 4 C84 18 86 36 80 54 Z" fill="var(--sws-bg)"/><path d="M64 32 C58 22 66 14 72 20"/><path d="M96 32 C102 22 94 14 88 20"/>
+    <path d="M30 52 C20 46 14 52 18 58"/><path d="M130 52 C140 46 146 52 142 58"/>
+</svg>`;
+
+const CREST_LOW_SVG = `<svg class="sws-crest sws-crest-low" aria-hidden="true" viewBox="0 0 120 30" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round">
+    <path d="M60 2 C50 14 30 18 14 10 C6 6 4 16 12 18"/><path d="M60 2 C70 14 90 18 106 10 C114 6 116 16 108 18"/><circle cx="60" cy="16" r="3" fill="currentColor"/>
+</svg>`;
+
+const CORNER_PATH = '<path d="M4 28 C4 14 14 4 28 4"/><path d="M9 23 C9 15 15 9 23 9"/><circle cx="16" cy="16" r="2.4" fill="currentColor"/>';
+const corners = () => ['tl', 'tr', 'bl', 'br']
+    .map(c => `<svg class="sws-corner ${c}" aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.2">${CORNER_PATH}</svg>`)
+    .join('');
+
+function plural(n, forms) {
+    const a = Math.abs(n) % 100;
+    const b = a % 10;
+    if (a > 10 && a < 20) return forms[2];
+    if (b > 1 && b < 5) return forms[1];
+    if (b === 1) return forms[0];
+    return forms[2];
+}
 
 let root = null;
 let currentTab = 'home';
@@ -33,7 +76,7 @@ let pendingRefresh = false;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function tagChips(tags = []) {
-    const map = { '18+': ['sws-chip-adult', '18+'], core: ['sws-chip-core', 'основа'] };
+    const map = { '18+': ['sws-chip-adult', '18+'], core: ['sws-chip-core', 'ядро'] };
     return tags.map(t => map[t] ? `<span class="sws-chip ${map[t][0]}">${map[t][1]}</span>` : '').join('');
 }
 
@@ -60,11 +103,13 @@ export function openPanel(tab) {
     if (!TABS.some(t => t.id === currentTab)) currentTab = 'home';
 
     if (!isOpen()) {
+        ensureFonts();
         root = document.createElement('div');
         root.id = 'sws-overlay';
         root.className = 'sws-overlay';
         root.innerHTML = `
             <div class="sws-window" role="dialog" aria-label="SexWorld Suite">
+                ${FLOURISH_SVG}
                 <header class="sws-header"></header>
                 <div class="sws-body">
                     <nav class="sws-nav"></nav>
@@ -86,10 +131,12 @@ export function openPanel(tab) {
 }
 
 /**
- * Темы SillyTavern часто задают полупрозрачный фон, и сквозь окно просвечивает чат.
- * Подкладываем сплошной цвет: тёмный для светлого текста темы, светлый — для тёмного.
+ * Тема панели: «бумага» (светлая) или «тушь» (тёмная).
+ * В режиме «авто» берём ту, что ближе к теме SillyTavern: светлый текст темы — значит тёмный фон.
  */
-function applyThemeBase(el) {
+function resolveTheme(el) {
+    const pref = getSettings().theme;
+    if (pref === 'paper' || pref === 'ink') return pref;
     try {
         const probe = document.createElement('span');
         probe.style.color = 'var(--SmartThemeBodyColor, #dcdcd2)';
@@ -97,8 +144,17 @@ function applyThemeBase(el) {
         const [r, g, b] = (getComputedStyle(probe).color.match(/[\d.]+/g) || [220, 220, 210]).map(Number);
         probe.remove();
         const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-        el.style.setProperty('--sws-solid', luminance > 0.5 ? '#17171c' : '#f3f2f5');
-    } catch { /* оставляем тёмную подложку по умолчанию */ }
+        return luminance > 0.5 ? 'ink' : 'paper';
+    } catch {
+        return 'ink';
+    }
+}
+
+function applyThemeBase(el) {
+    const theme = resolveTheme(el);
+    el.classList.toggle('sws-theme-ink', theme === 'ink');
+    el.classList.toggle('sws-theme-paper', theme === 'paper');
+    el.dataset.theme = theme;
 }
 
 export function closePanel() {
@@ -146,9 +202,16 @@ function render() {
 
     root.querySelector('.sws-header').innerHTML = renderHeader();
     root.querySelector('.sws-nav').innerHTML = TABS.map(t => `
-        <button class="sws-tab ${t.id === currentTab ? 'is-active' : ''}" data-action="tab" data-tab="${t.id}" title="${esc(t.title)}">
-            <i class="fa-solid ${t.icon}"></i><span>${esc(t.title)}</span>
-        </button>`).join('');
+        <button class="sws-tab ${t.id === currentTab ? 'is-active' : ''}" data-action="tab" data-tab="${t.id}" title="${esc(t.title)}" aria-label="${esc(t.title)}" ${t.id === currentTab ? 'aria-current="page"' : ''}>
+            <span class="sws-tab-num">${t.num}</span><span class="sws-tab-title">${esc(t.title)}</span>
+        </button>`).join('') + '<div class="sws-nav-note">Переключатели меняют настройки ST сразу. В файл пресета — после «Сохранить».</div>';
+
+    // в полосе вкладок на телефоне активная вкладка должна быть видна
+    const nav = root.querySelector('.sws-nav');
+    const activeTab = nav.querySelector('.sws-tab.is-active');
+    if (activeTab && nav.scrollWidth > nav.clientWidth) {
+        nav.scrollLeft = activeTab.offsetLeft - (nav.clientWidth - activeTab.offsetWidth) / 2;
+    }
 
     content.dataset.tab = currentTab;
     content.innerHTML = renderTab(currentTab);
@@ -160,21 +223,21 @@ function renderHeader() {
     const name = getPresetName();
     const det = isReady() ? detectPreset() : { isSexWorld: false };
     return `
-        <div class="sws-brand"><i class="fa-solid fa-wand-magic-sparkles"></i><span>SexWorld Suite</span></div>
+        <div class="sws-brand">
+            <span class="sws-brand-script">SexWorld</span>
+            <span class="sws-brand-sub"><b>SUITE</b><small>панель пресета · chat completion</small></span>
+        </div>
         <div class="sws-header-info">
-            <span class="sws-pill ${det.isSexWorld ? 'is-ok' : 'is-bad'}" title="Активный пресет Chat Completion">
-                <i class="fa-solid ${det.isSexWorld ? 'fa-circle-check' : 'fa-triangle-exclamation'}"></i>${esc(name || 'пресет не выбран')}
-            </span>
-            <span class="sws-pill" title="Сумма токенов всех включённых промптов (без истории чата и карточки)">
-                <i class="fa-solid fa-coins"></i><span data-total-tokens>…</span>
-            </span>
+            <span class="sws-pill ${det.isSexWorld ? 'is-ok' : 'is-bad'}" title="Активный пресет Chat Completion">${esc(name || 'пресет не выбран')}</span>
+            <span class="sws-pill sws-pill-dashed" title="Сумма токенов всех включённых промптов (без истории чата и карточки)"><span data-total-tokens>…</span></span>
         </div>
         <div class="sws-header-actions">
-            ${undoSnapshot ? '<button class="sws-btn sws-btn-ghost" data-action="undo" title="Вернуть состояние до последнего профиля"><i class="fa-solid fa-rotate-left"></i><span>Отменить</span></button>' : ''}
+            <button class="sws-btn sws-btn-icon sws-btn-ghost" data-action="theme" title="Тема: ${root?.dataset.theme === 'ink' ? 'тушь → бумага' : 'бумага → тушь'}" aria-label="Сменить тему"><i class="fa-solid fa-circle-half-stroke"></i></button>
+            ${undoSnapshot ? '<button class="sws-btn" data-action="undo" title="Вернуть состояние до последнего профиля"><i class="fa-solid fa-rotate-left"></i><span>Отменить</span></button>' : ''}
             <button class="sws-btn sws-btn-primary" data-action="save-preset" title="Записать текущие переключатели в файл пресета (как кнопка «Update current preset»)">
                 <i class="fa-solid fa-floppy-disk"></i><span>Сохранить в пресет</span>
             </button>
-            <button class="sws-btn sws-btn-icon" data-action="close" title="Закрыть (Esc)"><i class="fa-solid fa-xmark"></i></button>
+            <button class="sws-btn sws-btn-icon sws-btn-ghost" data-action="close" title="Закрыть (Esc)" aria-label="Закрыть"><i class="fa-solid fa-xmark"></i></button>
         </div>`;
 }
 
@@ -206,72 +269,89 @@ function renderNotReady() {
 // ── Главная ──
 
 function renderHome() {
-    const det = detectPreset();
+    // Индексы совпадают с runDiagnostics(): по ним работает кнопка «исправить».
     const issues = runDiagnostics({ alcove: alcoveInfo });
-    const level = { error: ['fa-circle-xmark', 'is-error'], warn: ['fa-triangle-exclamation', 'is-warn'], info: ['fa-circle-info', 'is-info'] };
+    const level = { error: 'is-error', warn: 'is-warn', info: 'is-info' };
+    const problems = issues.filter(it => it.level !== 'info').length;
+    const advice = issues.length - problems;
 
     const issuesHtml = issues.length
         ? issues.map((it, i) => `
-            <div class="sws-issue ${level[it.level][1]}">
-                <i class="fa-solid ${level[it.level][0]}"></i>
+            <div class="sws-issue ${level[it.level]}">
                 <div class="sws-issue-text">${esc(it.text)}</div>
                 ${it.fix ? `<button class="sws-btn sws-btn-small" data-action="fix" data-index="${i}">${esc(it.fix.label)}</button>` : ''}
             </div>`).join('')
-        : '<div class="sws-issue is-ok"><i class="fa-solid fa-circle-check"></i><div class="sws-issue-text">Конфликтов не найдено — пресет настроен корректно.</div></div>';
+        : '<div class="sws-issue is-ok"><div class="sws-issue-text">Конфликтов не найдено — пресет настроен корректно.</div></div>';
 
     const summaryRow = (groupId, tab) => {
         const g = ALL_GROUPS.find(x => x.group === groupId);
+        if (!g) return '';
         const sel = groupSelection(g);
         const label = sel === null ? (g.allowNone ? g.noneLabel || 'выкл.' : 'не выбрано') : sel === 'multi' ? 'конфликт!' : MODULE_BY_ID[sel].title;
         return `<button class="sws-summary-item ${sel === 'multi' || (sel === null && !g.allowNone) ? 'is-bad' : ''}" data-action="tab" data-tab="${tab}">
-            <span class="sws-summary-k">${esc(g.title)}</span><span class="sws-summary-v">${esc(label)}</span></button>`;
+            <span class="sws-summary-k">${esc(g.title)}</span><span class="sws-lead"></span><span class="sws-summary-v">${esc(label)}</span></button>`;
     };
 
     const count = (ids) => ids.filter(id => exists(id) && isEnabled(id)).length;
     const sectionStat = SECTIONS.map(s => {
         const ids = s.items.flatMap(it => ('group' in it ? it.options : [it])).map(m => m.id);
         return `<button class="sws-summary-item" data-action="tab" data-tab="${s.id}">
-            <span class="sws-summary-k"><i class="fa-solid ${s.icon}"></i> ${esc(s.title)}</span>
-            <span class="sws-summary-v">${count(ids)} / ${ids.filter(exists).length}</span></button>`;
+            <span class="sws-summary-k">${esc(s.title)}</span><span class="sws-lead"></span>
+            <span class="sws-summary-v sws-summary-num">${count(ids)} / ${ids.filter(exists).length}</span></button>`;
     }).join('');
 
+    const mirrorText = problems
+        ? `${plural(problems, ['замечание', 'замечания', 'замечаний'])}`
+        : 'всё чисто';
+    const adviceText = advice ? `+ ${advice} ${plural(advice, ['совет', 'совета', 'советов'])}` : 'без советов';
+
     return `
+        <div class="sws-hero">
+            <div class="sws-mirror-wrap">
+                ${CREST_SVG}
+                <div class="sws-mirror" aria-hidden="true">
+                    <span class="sws-mirror-label">ОТРАЖЕНИЕ</span>
+                    <span class="sws-mirror-num">${problems}</span>
+                    <span class="sws-mirror-text">${esc(mirrorText)}</span>
+                    <span class="sws-mirror-label">${esc(adviceText.toUpperCase())}</span>
+                </div>
+                <span class="sws-mirror-caption">${problems ? `${problems} ${esc(mirrorText)}` : 'Всё чисто'}, ${esc(adviceText)}.</span>
+                ${CREST_LOW_SVG}
+            </div>
+            <section class="sws-section sws-hero-main">
+                <h2>Главная</h2>
+                <p class="sws-intro">Проверка настройки, сводка и быстрые профили. Изменения применяются сразу; чтобы записать их в файл, нажмите «Сохранить в пресет».</p>
+                <div class="sws-issues" role="list" aria-label="Проверка настройки: ${problems} ${esc(mirrorText)}">${issuesHtml}</div>
+            </section>
+        </div>
         <section class="sws-section">
-            <h2>Добро пожаловать</h2>
-            <p class="sws-intro">Здесь собраны все модули пресета SexWorld с понятными описаниями. Переключатели работают так же, как в Prompt Manager, только сгруппированы по смыслу. Изменения применяются сразу; чтобы записать их в файл пресета, нажмите «Сохранить в пресет».</p>
-            ${det.isSexWorld ? '' : '<div class="sws-issue is-error"><i class="fa-solid fa-circle-xmark"></i><div class="sws-issue-text">Активный пресет не похож на SexWorld. Импортируйте его из папки presets и выберите в «AI Response Configuration».</div></div>'}
-        </section>
-        <section class="sws-section">
-            <h3><i class="fa-solid fa-stethoscope"></i> Проверка настройки</h3>
-            <div class="sws-issues">${issuesHtml}</div>
-        </section>
-        <section class="sws-section">
-            <h3><i class="fa-solid fa-sliders"></i> Сейчас выбрано</h3>
+            <h3>Сводка <span class="sws-label">нажмите строку, чтобы перейти</span></h3>
             <div class="sws-summary">
                 ${summaryRow('language', 'narration')}${summaryRow('pov', 'narration')}${summaryRow('length', 'narration')}${summaryRow('dialogue', 'narration')}
+                ${sectionStat}
             </div>
-            <div class="sws-summary sws-summary-sections">${sectionStat}</div>
         </section>
         <section class="sws-section">
-            <h3><i class="fa-solid fa-bolt"></i> Быстрые профили</h3>
-            <p class="sws-hint">Один клик — и пресет настроен под стиль игры. «Как у автора» задаёт всё, остальные профили меняют только свои модули.</p>
-            <div class="sws-profile-grid">${BUILTIN_PROFILES.map(p => renderProfileCard(p, 'builtin')).join('')}</div>
+            <h3>Быстрые профили <span class="sws-label">после применения можно отменить</span></h3>
+            <p class="sws-hint">«Как у автора» задаёт всё, остальные профили меняют только свои модули.</p>
+            <div class="sws-profile-grid">${BUILTIN_PROFILES.map((p, i) => renderProfileCard(p, 'builtin', i)).join('')}</div>
         </section>`;
 }
 
-function renderProfileCard(p, kind) {
+function renderProfileCard(p, kind, index = 0) {
     const active = matchesState(p.state);
     const n = Object.keys(p.state).length;
     return `
         <div class="sws-profile ${active ? 'is-active' : ''}">
-            <div class="sws-profile-head"><i class="fa-solid ${esc(p.icon || 'fa-user-gear')}"></i><b>${esc(p.name)}</b>${active ? '<span class="sws-chip sws-chip-ok">активен</span>' : ''}</div>
+            <div class="sws-profile-head">№ ${index + 1}${kind === 'custom' ? ' · свой' : ''}${active ? ' · активен' : ''}</div>
+            <b class="sws-profile-name">${esc(p.name)}</b>
             <div class="sws-profile-desc">${esc(p.desc || `Сохранённый профиль: ${n} модулей.`)}</div>
             <div class="sws-profile-actions">
-                <button class="sws-btn sws-btn-small" data-action="apply-profile" data-kind="${kind}" data-profile="${esc(p.id)}"><i class="fa-solid fa-check"></i>Применить</button>
+                <button class="sws-btn sws-btn-small" data-action="apply-profile" data-kind="${kind}" data-profile="${esc(p.id)}">Применить</button>
                 ${kind === 'custom' ? `
-                    <button class="sws-btn sws-btn-small sws-btn-ghost" data-action="overwrite-profile" data-profile="${esc(p.id)}" title="Перезаписать текущей настройкой"><i class="fa-solid fa-arrows-rotate"></i></button>
-                    <button class="sws-btn sws-btn-small sws-btn-ghost" data-action="export-profile" data-profile="${esc(p.id)}" title="Скопировать как JSON"><i class="fa-solid fa-copy"></i></button>
-                    <button class="sws-btn sws-btn-small sws-btn-danger" data-action="delete-profile" data-profile="${esc(p.id)}" title="Удалить"><i class="fa-solid fa-trash"></i></button>` : ''}
+                    <button class="sws-btn sws-btn-small sws-btn-icon sws-btn-ghost" data-action="overwrite-profile" data-profile="${esc(p.id)}" title="Перезаписать текущей настройкой" aria-label="Перезаписать"><i class="fa-solid fa-arrows-rotate"></i></button>
+                    <button class="sws-btn sws-btn-small sws-btn-icon sws-btn-ghost" data-action="export-profile" data-profile="${esc(p.id)}" title="Скопировать как JSON" aria-label="Экспорт"><i class="fa-solid fa-copy"></i></button>
+                    <button class="sws-btn sws-btn-small sws-btn-icon sws-btn-danger" data-action="delete-profile" data-profile="${esc(p.id)}" title="Удалить" aria-label="Удалить"><i class="fa-solid fa-trash"></i></button>` : ''}
             </div>
         </div>`;
 }
@@ -279,11 +359,21 @@ function renderProfileCard(p, kind) {
 // ── Секции с модулями ──
 
 function renderSection(section) {
+    const groups = section.items.filter(it => 'group' in it);
+    const modules = section.items.filter(it => !('group' in it));
+    const ids = section.items.flatMap(it => ('group' in it ? it.options : [it])).map(m => m.id).filter(exists);
+    const on = ids.filter(isEnabled).length;
     return `
         <section class="sws-section">
-            <h2><i class="fa-solid ${section.icon}"></i> ${esc(section.title)}</h2>
+            <div class="sws-title-row">
+                <h2>${esc(section.title)}</h2>
+                <span class="sws-label">${on} / ${ids.length} вкл.</span>
+            </div>
             <p class="sws-intro">${esc(section.intro)}</p>
-            <div class="sws-cards">${section.items.map(it => ('group' in it ? renderGroup(it) : renderModule(it))).join('')}</div>
+            ${groups.length ? `<div class="sws-groups" role="group" aria-label="Группы «один из»">${corners()}${groups.map(renderGroup).join('')}</div>` : ''}
+            ${modules.length ? `
+                ${groups.length ? '<h3>Модули <span class="sws-label">тумблер · название · токены</span></h3>' : ''}
+                <div class="sws-modules">${modules.map(renderModule).join('')}</div>` : ''}
         </section>`;
 }
 
@@ -293,19 +383,21 @@ function renderModule(m) {
     const detached = present && isDetached(m.id);
     return `
         <div class="sws-card sws-module ${on ? 'is-on' : ''} ${present ? '' : 'is-missing'}">
-            <div class="sws-module-head">
-                <label class="sws-switch" title="${on ? 'Выключить' : 'Включить'}">
-                    <input type="checkbox" data-action="toggle" data-id="${esc(m.id)}" ${on ? 'checked' : ''} ${present ? '' : 'disabled'}>
-                    <span class="sws-switch-track"></span>
-                </label>
-                <div class="sws-module-title">${esc(m.title)} ${tagChips(m.tags)}
-                    ${present ? '' : '<span class="sws-chip sws-chip-muted">нет в пресете</span>'}
-                    ${detached ? '<span class="sws-chip sws-chip-muted" title="Промпт есть, но не стоит в порядке Prompt Manager; при включении будет добавлен после главного промпта">не в порядке</span>' : ''}
+            <label class="sws-switch" title="${on ? 'Выключить' : 'Включить'}">
+                <input type="checkbox" data-action="toggle" data-id="${esc(m.id)}" aria-label="${esc(m.title)}" ${on ? 'checked' : ''} ${present ? '' : 'disabled'}>
+                <span class="sws-switch-track"></span>
+            </label>
+            <div class="sws-module-body">
+                <div class="sws-module-head">
+                    <div class="sws-module-title">${esc(m.title)} ${tagChips(m.tags)}
+                        ${present ? '' : '<span class="sws-chip sws-chip-muted">нет в пресете</span>'}
+                        ${detached ? '<span class="sws-chip sws-chip-muted" title="Промпт есть, но не стоит в порядке Prompt Manager; при включении будет добавлен после главного промпта">не в порядке</span>' : ''}
+                    </div>
+                    ${present ? tokenSlot(m.id) : ''}
+                    ${present ? `<button class="sws-btn sws-btn-small sws-btn-icon sws-btn-ghost" data-action="view" data-id="${esc(m.id)}" title="Текст промпта" aria-label="Текст промпта"><i class="fa-solid fa-eye"></i></button>` : ''}
                 </div>
-                ${present ? tokenSlot(m.id) : ''}
-                ${present ? `<button class="sws-btn sws-btn-icon sws-btn-ghost" data-action="view" data-id="${esc(m.id)}" title="Текст промпта"><i class="fa-solid fa-eye"></i></button>` : ''}
+                <div class="sws-module-desc">${esc(m.desc)}</div>
             </div>
-            <div class="sws-module-desc">${esc(m.desc)}</div>
         </div>`;
 }
 
@@ -314,15 +406,15 @@ function renderGroup(g) {
     const options = g.options.map(o => {
         const present = exists(o.id);
         const active = present && isEnabled(o.id);
-        return `<button class="sws-seg ${active ? 'is-active' : ''}" data-action="select" data-group="${g.group}" data-id="${esc(o.id)}" ${present ? '' : 'disabled title="Нет в пресете"'}>${esc(o.title)}</button>`;
+        return `<button class="sws-seg ${active ? 'is-active' : ''}" aria-pressed="${active}" data-action="select" data-group="${g.group}" data-id="${esc(o.id)}" ${present ? '' : 'disabled title="Нет в пресете"'}>${esc(o.title)}</button>`;
     }).join('');
     const none = g.allowNone
-        ? `<button class="sws-seg sws-seg-none ${sel === null ? 'is-active' : ''}" data-action="select" data-group="${g.group}" data-id="">${esc(g.noneLabel || 'Выкл.')}</button>`
+        ? `<button class="sws-seg sws-seg-none ${sel === null ? 'is-active' : ''}" aria-pressed="${sel === null}" data-action="select" data-group="${g.group}" data-id="">${esc(g.noneLabel || 'Выкл.')}</button>`
         : '';
     const selected = sel && sel !== 'multi' ? MODULE_BY_ID[sel] : null;
     let note = '';
-    if (sel === 'multi') note = '<div class="sws-group-warn"><i class="fa-solid fa-triangle-exclamation"></i> Включено несколько вариантов одновременно — выберите один.</div>';
-    else if (sel === null && !g.allowNone) note = '<div class="sws-group-warn"><i class="fa-solid fa-triangle-exclamation"></i> Ничего не выбрано.</div>';
+    if (sel === 'multi') note = '<div class="sws-group-warn">Включено несколько вариантов одновременно — выберите один.</div>';
+    else if (sel === null && !g.allowNone) note = '<div class="sws-group-warn">Ничего не выбрано.</div>';
 
     return `
         <div class="sws-card sws-group ${sel && sel !== 'multi' ? 'is-on' : ''}">
@@ -330,11 +422,11 @@ function renderGroup(g) {
                 <b>${esc(g.title)}</b>
                 ${g.langLinked ? '<span class="sws-chip sws-chip-muted" title="Переключается вслед за языком ответа">за языком</span>' : ''}
                 ${selected ? tokenSlot(selected.id) : ''}
-                ${selected ? `<button class="sws-btn sws-btn-icon sws-btn-ghost" data-action="view" data-id="${esc(selected.id)}" title="Текст выбранного варианта"><i class="fa-solid fa-eye"></i></button>` : ''}
+                ${selected ? `<button class="sws-btn sws-btn-small sws-btn-icon sws-btn-ghost" data-action="view" data-id="${esc(selected.id)}" title="Текст выбранного варианта" aria-label="Текст выбранного варианта"><i class="fa-solid fa-eye"></i></button>` : ''}
             </div>
+            <div class="sws-segs" role="group" aria-label="${esc(g.title)}">${options}${none}</div>
+            ${selected ? `<div class="sws-option-desc">${esc(selected.desc)}</div>` : ''}
             ${g.hint ? `<div class="sws-module-desc">${esc(g.hint)}</div>` : ''}
-            <div class="sws-segs">${options}${none}</div>
-            ${selected ? `<div class="sws-option-desc"><i class="fa-solid fa-angle-right"></i> ${esc(selected.desc)}</div>` : ''}
             ${note}
         </div>`;
 }
@@ -343,8 +435,7 @@ function renderGroup(g) {
 
 function renderAlcoveExtras() {
     const setups = ALCOVE_SETUPS.map(s => `
-        <button class="sws-btn ${matchesState(s.state) ? 'is-active' : ''}" data-action="alcove-setup" data-setup="${s.id}">
-            <i class="fa-solid ${s.icon}"></i>${esc(s.name)}</button>`).join('');
+        <button class="sws-btn ${matchesState(s.state) ? 'is-active' : ''}" aria-pressed="${matchesState(s.state)}" data-action="alcove-setup" data-setup="${s.id}">${esc(s.name)}</button>`).join('');
 
     let regex;
     if (!alcoveInfo) {
@@ -368,35 +459,38 @@ function renderAlcoveExtras() {
         const on = exists(packId) && isEnabled(packId);
         return `
             <div class="sws-plaque-pack">
-                <h4>${esc(PACK_TITLES[packId])} ${on ? '<span class="sws-chip sws-chip-ok">включён</span>' : '<span class="sws-chip sws-chip-muted">выключен</span>'}</h4>
+                <h4>${esc(PACK_TITLES[packId])} ${on ? '<span class="sws-chip">включён</span>' : '<span class="sws-chip sws-chip-muted">выключен</span>'}</h4>
+                <div class="sws-plaque-grid">
                 ${items.map(p => `
                     <div class="sws-card sws-plaque" data-plaque="${p.name}">
                         <div class="sws-plaque-head"><code>${p.name}</code><b>${esc(p.title)}</b>
-                            <button class="sws-btn sws-btn-small sws-btn-ghost" data-action="copy" data-text="${esc(p.syntax)}" title="Скопировать синтаксис"><i class="fa-solid fa-copy"></i></button>
-                            ${canPreview ? `<button class="sws-btn sws-btn-small" data-action="preview" data-plaque="${p.name}"><i class="fa-solid fa-image"></i>Пример</button>` : ''}
+                            <button class="sws-btn sws-btn-small sws-btn-icon sws-btn-ghost" data-action="copy" data-text="${esc(p.syntax)}" title="Скопировать синтаксис" aria-label="Скопировать синтаксис"><i class="fa-solid fa-copy"></i></button>
+                            ${canPreview ? `<button class="sws-btn sws-btn-small" data-action="preview" data-plaque="${p.name}">Пример</button>` : ''}
                         </div>
                         <div class="sws-module-desc">${esc(p.when)}</div>
                         <pre class="sws-code">${esc(p.syntax)}</pre>
                         <div class="sws-preview" data-preview="${p.name}"></div>
                     </div>`).join('')}
+                </div>
             </div>`;
     }).join('');
 
     return `
         <section class="sws-section">
-            <h3><i class="fa-solid fa-wand-magic"></i> Быстрая настройка под сеттинг</h3>
+            <h3>Быстро под сеттинг</h3>
             <p class="sws-hint">Включает ядро, универсальные плашки, «Судьбу» и набор для выбранного сеттинга. 18+ плашки не трогаются.</p>
             <div class="sws-row-wrap">${setups}</div>
         </section>
         <section class="sws-section">
-            <h3><i class="fa-solid fa-code"></i> Regex-скрипты</h3>
+            <h3>Regex-скрипты</h3>
             <div class="sws-issues">${regex}</div>
         </section>
-        <section class="sws-section">
-            <h3><i class="fa-solid fa-images"></i> Галерея плашек</h3>
+        <section class="sws-section sws-gallery">
+            <h3>Галерея плашек</h3>
             <p class="sws-hint">${canPreview ? 'Нажмите «Пример», чтобы увидеть, как плашка выглядит в чате (рендерится теми же regex-скриптами).' : 'Предпросмотр появится, когда будут найдены regex-скрипты ALCOVE.'}</p>
-            ${canPreview ? '<div class="sws-row-wrap"><button class="sws-btn" data-action="preview-all"><i class="fa-solid fa-images"></i>Показать все примеры</button></div>' : ''}
+            ${canPreview ? '<div class="sws-row-wrap"><button class="sws-btn" data-action="preview-all">Показать все примеры</button></div>' : ''}
             ${packs}
+            <span class="sws-script-mark" aria-hidden="true">alcôve</span>
         </section>`;
 }
 
@@ -440,7 +534,7 @@ function renderProfiles() {
         </section>
         <section class="sws-section">
             <h3><i class="fa-solid fa-user"></i> Мои профили</h3>
-            ${custom.length ? `<div class="sws-profile-grid">${custom.map(p => renderProfileCard(p, 'custom')).join('')}</div>` : '<p class="sws-hint">Пока пусто. Настройте модули и сохраните профиль выше.</p>'}
+            ${custom.length ? `<div class="sws-profile-grid">${custom.map((p, i) => renderProfileCard(p, 'custom', i)).join('')}</div>` : '<p class="sws-hint">Пока пусто. Настройте модули и сохраните профиль выше.</p>'}
         </section>
         <section class="sws-section">
             <h3><i class="fa-solid fa-link"></i> Профиль персонажа</h3>
@@ -454,7 +548,7 @@ function renderProfiles() {
         </section>
         <section class="sws-section">
             <h3><i class="fa-solid fa-bolt"></i> Встроенные профили</h3>
-            <div class="sws-profile-grid">${BUILTIN_PROFILES.map(p => renderProfileCard(p, 'builtin')).join('')}</div>
+            <div class="sws-profile-grid">${BUILTIN_PROFILES.map((p, i) => renderProfileCard(p, 'builtin', i)).join('')}</div>
         </section>`;
 }
 
@@ -522,7 +616,13 @@ function renderHelp() {
     return `
         <section class="sws-section">
             <h2><i class="fa-solid fa-gear"></i> Настройки расширения</h2>
-            <label class="sws-check"><input type="checkbox" data-setting="showLauncher" ${s.showLauncher ? 'checked' : ''}> Показывать плавающую кнопку <i class="fa-solid fa-wand-magic-sparkles"></i></label>
+            <h4>Тема панели</h4>
+            <div class="sws-segs sws-segs-inline" role="group" aria-label="Тема панели">
+                ${[['auto', 'Как в SillyTavern'], ['paper', 'Бумага'], ['ink', 'Тушь']].map(([id, title]) =>
+        `<button class="sws-seg ${s.theme === id ? 'is-active' : ''}" aria-pressed="${s.theme === id}" data-action="set-theme" data-theme="${id}">${title}</button>`).join('')}
+            </div>
+            <h4>Поведение</h4>
+            <label class="sws-check"><input type="checkbox" data-setting="showLauncher" ${s.showLauncher ? 'checked' : ''}> Показывать плавающую кнопку-зеркальце</label>
             <label class="sws-check"><input type="checkbox" data-setting="syncLanguage" ${s.syncLanguage ? 'checked' : ''}> При смене языка ответа переключать мат, речь и клише на тот же язык</label>
             <label class="sws-check"><input type="checkbox" data-setting="autoApplyCharProfile" ${s.autoApplyCharProfile ? 'checked' : ''}> Применять профиль, привязанный к персонажу, при открытии чата</label>
             <div class="sws-row-wrap"><button class="sws-btn" data-action="reset-launcher"><i class="fa-solid fa-arrows-to-dot"></i>Вернуть кнопку на место</button></div>
@@ -534,7 +634,7 @@ function renderHelp() {
                 <li>Extensions → Install Extension → вставьте ссылку на этот репозиторий.</li>
                 <li>Скачайте пресет из папки <code>presets</code> и импортируйте его в «AI Response Configuration» (значок ползунков → Import).</li>
                 <li>Выберите пресет SexWorld в списке. Если SillyTavern спросит про regex-скрипты пресета — разрешите их, иначе плашки ALCOVE не отрисуются.</li>
-                <li>Откройте панель через волшебную палочку <i class="fa-solid fa-wand-magic-sparkles"></i>, меню расширений или кнопку в настройках расширения.</li>
+                <li>Откройте панель через плавающее зеркальце с буквой S, меню расширений или кнопку в настройках расширения.</li>
             </ol>
             <h4>Устройство пресета</h4>
             <ul>
@@ -585,7 +685,7 @@ function openTextModal(id) {
                 <div class="sws-modal-head">
                     <b>${esc(known?.title || prettyName(prompt.name))}</b>
                     <span class="sws-hint">${esc(prettyName(prompt.name))} · ${prompt.injection_position === 1 ? `в чате, глубина ${prompt.injection_depth}` : 'в начале промпта'}</span>
-                    <button class="sws-btn sws-btn-icon" data-action="modal-close"><i class="fa-solid fa-xmark"></i></button>
+                    <button class="sws-btn sws-btn-icon sws-btn-ghost" data-action="modal-close" aria-label="Закрыть"><i class="fa-solid fa-xmark"></i></button>
                 </div>
                 <textarea class="sws-textarea text_pole" data-role="prompt-text" readonly spellcheck="false">${esc(prompt.content || '')}</textarea>
                 <div class="sws-modal-actions">
@@ -647,6 +747,18 @@ async function onClick(e) {
 
     switch (action) {
         case 'close': closePanel(); break;
+        case 'theme':
+            settings.theme = root.dataset.theme === 'ink' ? 'paper' : 'ink';
+            saveSettings();
+            applyThemeBase(root);
+            render();
+            break;
+        case 'set-theme':
+            settings.theme = el.dataset.theme;
+            saveSettings();
+            applyThemeBase(root);
+            render();
+            break;
         case 'refresh': await refreshAlcoveInfo(); render(); break;
         case 'tab':
             currentTab = el.dataset.tab;

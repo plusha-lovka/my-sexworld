@@ -1,0 +1,11 @@
+{
+    "display_name": "SexWorld Suite",
+    "loading_order": 100,
+    "requires": [],
+    "optional": ["regex", "memory"],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "plusha-lovka",
+    "version": "1.0.0",
+    "homePage": "https://github.com/plusha-lovka/my-sexworld"
+}

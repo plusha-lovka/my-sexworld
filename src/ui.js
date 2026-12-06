@@ -70,6 +70,10 @@ let undoSnapshot = null;
 let alcoveInfo = null;
 let allFilter = { query: '', mode: 'all', spacers: false };
 let pendingRefresh = false;
+let lastSignature = null;   // состояние пресета на момент последней отрисовки
+let lastScrollAt = 0;       // когда пользователь последний раз листал что-то в панели
+let deferTimer = null;
+let centeredTab = null;     // для какой вкладки полоса вкладок уже прокручена к активной
 
 // ───────────────────────── helpers ─────────────────────────
 
@@ -119,6 +123,12 @@ export function openPanel(tab) {
             </div>`;
         document.body.appendChild(root);
         applyThemeBase(root);
+        buildNav();
+        centeredTab = null;
+        lastSignature = null;
+        // scroll не всплывает, ловим на погружении: так видно прокрутку и вкладок, и содержимого
+        root.addEventListener('scroll', () => { lastScrollAt = Date.now(); }, { capture: true, passive: true });
+        root.addEventListener('touchmove', () => { lastScrollAt = Date.now(); }, { capture: true, passive: true });
         root.addEventListener('click', onClick);
         root.addEventListener('change', onChange);
         root.addEventListener('input', onInput);
@@ -130,28 +140,13 @@ export function openPanel(tab) {
     render();
 }
 
-/**
- * Тема панели: «бумага» (светлая) или «тушь» (тёмная).
- * В режиме «авто» берём ту, что ближе к теме SillyTavern: светлый текст темы — значит тёмный фон.
- */
-function resolveTheme(el) {
-    const pref = getSettings().theme;
-    if (pref === 'paper' || pref === 'ink') return pref;
-    try {
-        const probe = document.createElement('span');
-        probe.style.color = 'var(--SmartThemeBodyColor, #dcdcd2)';
-        el.appendChild(probe);
-        const [r, g, b] = (getComputedStyle(probe).color.match(/[\d.]+/g) || [220, 220, 210]).map(Number);
-        probe.remove();
-        const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-        return luminance > 0.5 ? 'ink' : 'paper';
-    } catch {
-        return 'ink';
-    }
+/** Тема панели: «бумага» (светлая) или «тушь» (тёмная, по умолчанию). */
+function resolveTheme() {
+    return getSettings().theme === 'paper' ? 'paper' : 'ink';
 }
 
 function applyThemeBase(el) {
-    const theme = resolveTheme(el);
+    const theme = resolveTheme();
     el.classList.toggle('sws-theme-ink', theme === 'ink');
     el.classList.toggle('sws-theme-paper', theme === 'paper');
     el.dataset.theme = theme;
@@ -159,6 +154,7 @@ function applyThemeBase(el) {
 
 export function closePanel() {
     if (!isOpen()) return;
+    clearTimeout(deferTimer);
     document.removeEventListener('keydown', onKeyDown);
     root.remove();
     root = null;
@@ -175,6 +171,21 @@ function onKeyDown(e) {
     else closePanel();
 }
 
+/**
+ * Отпечаток состояния пресета: всё, от чего зависит содержимое панели.
+ * SillyTavern шлёт SETTINGS_UPDATED после каждого сохранения настроек (в том числе наших),
+ * и без этой проверки панель перерисовывалась бы на ровном месте — сбивая прокрутку.
+ */
+function stateSignature() {
+    try {
+        const ready = isReady();
+        const order = ready ? getOrderList().map(i => `${i.id}:${i.enabled ? 1 : 0}:${i.content.length}`) : [];
+        return JSON.stringify([getPresetName(), getCurrentCharacter()?.avatar || null, isChatCompletion(), ready, ready ? snapshotState() : null, order, alcoveInfo?.preset, alcoveInfo?.global, alcoveInfo?.presetAllowed]);
+    } catch {
+        return null;
+    }
+}
+
 /** Перерисовка по внешним событиям (смена пресета, тумблер в Prompt Manager). */
 export function refresh({ force = false } = {}) {
     if (!isOpen()) return;
@@ -183,6 +194,17 @@ export function refresh({ force = false } = {}) {
     if (!force && (typing || root.querySelector('.sws-modal'))) {
         pendingRefresh = true;
         return;
+    }
+    if (!force) {
+        const sig = stateSignature();
+        if (sig !== null && sig === lastSignature) { pendingRefresh = false; return; }
+        // пользователь листает — не дёргаем содержимое под пальцем, дорисуем, когда прокрутка утихнет
+        const idle = Date.now() - lastScrollAt;
+        if (idle < 400) {
+            clearTimeout(deferTimer);
+            deferTimer = setTimeout(() => refresh(), 400 - idle + 50);
+            return;
+        }
     }
     pendingRefresh = false;
     render();
@@ -201,22 +223,41 @@ function render() {
     const sameTab = content.dataset.tab === currentTab;
 
     root.querySelector('.sws-header').innerHTML = renderHeader();
-    root.querySelector('.sws-nav').innerHTML = TABS.map(t => `
-        <button class="sws-tab ${t.id === currentTab ? 'is-active' : ''}" data-action="tab" data-tab="${t.id}" title="${esc(t.title)}" aria-label="${esc(t.title)}" ${t.id === currentTab ? 'aria-current="page"' : ''}>
-            <span class="sws-tab-num">${t.num}</span><span class="sws-tab-title">${esc(t.title)}</span>
-        </button>`).join('') + '<div class="sws-nav-note">Переключатели меняют настройки ST сразу. В файл пресета — после «Сохранить».</div>';
-
-    // в полосе вкладок на телефоне активная вкладка должна быть видна
-    const nav = root.querySelector('.sws-nav');
-    const activeTab = nav.querySelector('.sws-tab.is-active');
-    if (activeTab && nav.scrollWidth > nav.clientWidth) {
-        nav.scrollLeft = activeTab.offsetLeft - (nav.clientWidth - activeTab.offsetWidth) / 2;
-    }
+    updateNav();
 
     content.dataset.tab = currentTab;
     content.innerHTML = renderTab(currentTab);
     if (sameTab) content.scrollTop = scroll;
+    lastSignature = stateSignature();
     fillTokens();
+}
+
+/** Список вкладок строится один раз: при перерисовке меняются только отметки, прокрутка списка не сбрасывается. */
+function buildNav() {
+    root.querySelector('.sws-nav').innerHTML = TABS.map(t => `
+        <button class="sws-tab" data-action="tab" data-tab="${t.id}" title="${esc(t.title)}" aria-label="${esc(t.title)}">
+            <span class="sws-tab-num">${t.num}</span><span class="sws-tab-title">${esc(t.title)}</span>
+        </button>`).join('') + '<div class="sws-nav-note">Переключатели меняют настройки ST сразу. В файл пресета — после «Сохранить».</div>';
+}
+
+function updateNav() {
+    const nav = root.querySelector('.sws-nav');
+    let activeTab = null;
+    for (const btn of nav.querySelectorAll('.sws-tab')) {
+        const on = btn.dataset.tab === currentTab;
+        btn.classList.toggle('is-active', on);
+        if (on) { btn.setAttribute('aria-current', 'page'); activeTab = btn; }
+        else btn.removeAttribute('aria-current');
+    }
+    // Полосу вкладок на телефоне подводим к активной только при смене вкладки, а не на каждой перерисовке.
+    if (!activeTab || centeredTab === currentTab) return;
+    const first = centeredTab === null;
+    centeredTab = currentTab;
+    if (nav.scrollWidth <= nav.clientWidth) return;
+    const navBox = nav.getBoundingClientRect();
+    const tabBox = activeTab.getBoundingClientRect();
+    const target = nav.scrollLeft + (tabBox.left - navBox.left) - (navBox.width - tabBox.width) / 2;
+    nav.scrollTo({ left: Math.max(0, target), behavior: first ? 'auto' : 'smooth' });
 }
 
 function renderHeader() {
@@ -618,8 +659,10 @@ function renderHelp() {
             <h2><i class="fa-solid fa-gear"></i> Настройки расширения</h2>
             <h4>Тема панели</h4>
             <div class="sws-segs sws-segs-inline" role="group" aria-label="Тема панели">
-                ${[['auto', 'Как в SillyTavern'], ['paper', 'Бумага'], ['ink', 'Тушь']].map(([id, title]) =>
-        `<button class="sws-seg ${s.theme === id ? 'is-active' : ''}" aria-pressed="${s.theme === id}" data-action="set-theme" data-theme="${id}">${title}</button>`).join('')}
+                ${[['paper', 'Бумага'], ['ink', 'Тушь']].map(([id, title]) => {
+        const on = resolveTheme() === id;
+        return `<button class="sws-seg ${on ? 'is-active' : ''}" aria-pressed="${on}" data-action="set-theme" data-theme="${id}">${title}</button>`;
+    }).join('')}
             </div>
             <h4>Поведение</h4>
             <label class="sws-check"><input type="checkbox" data-setting="showLauncher" ${s.showLauncher ? 'checked' : ''}> Показывать плавающую кнопку-зеркальце</label>
@@ -754,7 +797,7 @@ async function onClick(e) {
             render();
             break;
         case 'set-theme':
-            settings.theme = el.dataset.theme;
+            settings.theme = el.dataset.theme === 'paper' ? 'paper' : 'ink';
             saveSettings();
             applyThemeBase(root);
             render();

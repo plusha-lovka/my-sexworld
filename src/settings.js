@@ -8,7 +8,7 @@ const DEFAULTS = Object.freeze({
     showLauncher: true,
     syncLanguage: true,
     autoApplyCharProfile: true,
-    theme: 'auto', // 'auto' | 'paper' | 'ink'
+    theme: 'ink', // 'paper' | 'ink'
     lastTab: 'home',
     launcherPos: null,
     customProfiles: [],
@@ -23,6 +23,7 @@ export function getSettings() {
     for (const [key, value] of Object.entries(DEFAULTS)) {
         if (s[key] === undefined) s[key] = structuredClone(value);
     }
+    if (s.theme !== 'paper' && s.theme !== 'ink') s.theme = 'ink'; // бывший режим «авто»
     if (!Array.isArray(s.customProfiles)) s.customProfiles = [];
     if (!s.charProfiles || typeof s.charProfiles !== 'object') s.charProfiles = {};
     return s;

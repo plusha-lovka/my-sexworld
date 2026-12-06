@@ -295,6 +295,7 @@ body:has(.sws-overlay) #toast-container {
     flex-direction: column;
     gap: 2px;
     overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 .sws-tab {
@@ -1669,6 +1670,9 @@ body:has(.sws-overlay) #toast-container {
         padding: 0;
         flex-shrink: 0;
         scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior-x: contain;
+        touch-action: pan-x;
     }
 
     .sws-nav::-webkit-scrollbar {

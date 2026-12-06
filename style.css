@@ -23,8 +23,11 @@
 
 .sws-launcher {
     position: fixed;
-    right: 18px;
-    bottom: 120px;
+    /* отсчёт от верха/лева: bottom/right на телефоне ломаются (см. .sws-overlay) */
+    left: calc(100vw - 62px);
+    left: calc(100dvw - 62px);
+    top: calc(100vh - 170px);
+    top: calc(100dvh - 170px);
     /* темы часто поднимают свои элементы на z-index 9999+, поэтому берём почти максимум */
     z-index: 2147482000;
     width: 44px;
@@ -52,8 +55,16 @@
 /* ── окно ── */
 
 .sws-overlay {
+    /* Не inset: 0! На телефоне SillyTavern ставит html { transform } и body { position: fixed },
+       из-за чего fixed-элементы считаются от html нулевой высоты и схлопываются.
+       Поэтому размер задаём явно от окна браузера. */
     position: fixed;
-    inset: 0;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    width: 100dvw;
+    height: 100vh;
+    height: 100dvh;
     z-index: 2147483000;
     isolation: isolate;
     display: flex;
@@ -61,6 +72,7 @@
     justify-content: center;
     background: rgba(0, 0, 0, 0.7);
     backdrop-filter: blur(2px);
+    touch-action: auto;
     color: var(--sws-text);
     font-size: calc(var(--mainFontSize, 15px) * 0.95);
 }
@@ -872,27 +884,37 @@ body:has(.sws-overlay) #toast-container {
 
 @media (max-width: 760px) {
     .sws-overlay {
-        align-items: stretch;
-        justify-content: stretch;
+        display: block;
         backdrop-filter: none;
     }
 
     .sws-window {
-        position: fixed;
-        inset: 0;
-        width: auto;
-        height: auto;
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
         border-radius: 0;
         border: none;
         box-shadow: none;
         padding-top: env(safe-area-inset-top, 0px);
         padding-bottom: env(safe-area-inset-bottom, 0px);
+        box-sizing: border-box;
     }
 
+    /* шапка: бренд, пресет и токены по центру, кнопки — квадратами по краям */
     .sws-header {
-        padding: 8px 10px;
+        display: grid;
+        grid-template-columns: 38px minmax(0, 1fr) auto;
+        align-items: center;
         gap: 8px;
-        flex-wrap: nowrap;
+        padding: 8px 10px;
+    }
+
+    .sws-brand {
+        justify-content: center;
+        width: 38px;
+        height: 38px;
     }
 
     .sws-brand span {
@@ -900,22 +922,27 @@ body:has(.sws-overlay) #toast-container {
     }
 
     .sws-header-info {
+        justify-content: center;
         flex-wrap: nowrap;
-        overflow: hidden;
-    }
-
-    .sws-header-info .sws-pill:first-child {
-        flex: 1 1 auto;
         min-width: 0;
+        overflow: hidden;
     }
 
     .sws-header-info .sws-pill {
         flex: 0 1 auto;
+        min-width: 0;
         font-size: 0.8em;
     }
 
     .sws-header-actions {
-        flex-shrink: 0;
+        margin-left: 0;
+    }
+
+    .sws-header-actions .sws-btn {
+        width: 38px;
+        height: 38px;
+        padding: 0;
+        justify-content: center;
     }
 
     .sws-header-actions .sws-btn span {
@@ -926,9 +953,12 @@ body:has(.sws-overlay) #toast-container {
         flex-direction: column;
     }
 
+    /* вкладки: ровная полоса иконок, по центру, с прокруткой если не влезают */
     .sws-nav {
         width: auto;
         flex-direction: row;
+        justify-content: safe center;
+        gap: 4px;
         overflow-x: auto;
         overflow-y: hidden;
         border-right: none;
@@ -938,23 +968,35 @@ body:has(.sws-overlay) #toast-container {
         scrollbar-width: none;
     }
 
+    .sws-nav::-webkit-scrollbar {
+        display: none;
+    }
+
     .sws-tab {
-        flex-shrink: 0;
-        padding: 8px 12px;
+        flex: 0 0 auto;
+        justify-content: center;
+        min-width: 40px;
+        height: 40px;
+        padding: 0 10px;
     }
 
     .sws-tab span {
         display: none;
     }
 
-    .sws-tab.is-active span {
-        display: inline;
-    }
-
     .sws-content {
         padding: 12px;
         -webkit-overflow-scrolling: touch;
         overscroll-behavior: contain;
+        touch-action: pan-y;
+    }
+
+    .sws-section h2,
+    .sws-section h3,
+    .sws-intro,
+    .sws-hint {
+        text-align: center;
+        justify-content: center;
     }
 
     .sws-cards,
@@ -966,27 +1008,68 @@ body:has(.sws-overlay) #toast-container {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
+    .sws-summary-item {
+        align-items: center;
+        text-align: center;
+    }
+
+    /* одиночный элемент в последнем ряду — на всю ширину, чтобы сетка была ровной */
+    .sws-summary-item:last-child:nth-child(odd),
+    .sws-row-wrap > .sws-btn:last-child:nth-child(odd),
+    .sws-profile-actions > .sws-btn:last-child:nth-child(odd),
+    .sws-modal-actions > .sws-btn:last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+    }
+
+    /* варианты в группах — одинаковой ширины */
+    .sws-segs {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+    }
+
+    .sws-seg {
+        text-align: center;
+        padding: 8px 6px;
+    }
+
+    .sws-row-wrap,
+    .sws-profile-actions,
+    .sws-modal-actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .sws-row-wrap .sws-btn,
+    .sws-profile-actions .sws-btn,
+    .sws-modal-actions .sws-btn,
+    .sws-row > .sws-btn {
+        justify-content: center;
+    }
+
+    .sws-row > .sws-input,
+    .sws-row > .sws-btn {
+        flex: 1 1 100%;
+    }
+
+    .sws-issue {
+        flex-wrap: wrap;
+    }
+
+    .sws-issue .sws-btn {
+        margin-left: auto;
+    }
+
     .sws-modal {
         padding: 0;
         align-items: stretch;
     }
 
     .sws-modal-box {
+        width: 100%;
         border-radius: 0;
         border: none;
     }
 
-    .sws-textarea {
-        min-height: 0;
-    }
-
-    .sws-launcher {
-        bottom: 160px;
-        right: 12px;
-    }
-}
-
-@media (max-width: 760px) {
     .sws-modal-head b {
         flex: 1;
     }
@@ -994,13 +1077,17 @@ body:has(.sws-overlay) #toast-container {
     .sws-modal-head .sws-hint {
         order: 3;
         flex-basis: 100%;
+        text-align: left;
     }
-}
 
-@media (max-width: 760px) {
-    .sws-header-actions .sws-btn {
-        min-width: 38px;
-        min-height: 38px;
-        justify-content: center;
+    .sws-textarea {
+        min-height: 0;
+    }
+
+    .sws-launcher {
+        left: calc(100vw - 56px);
+        left: calc(100dvw - 56px);
+        top: calc(100vh - 210px);
+        top: calc(100dvh - 210px);
     }
 }

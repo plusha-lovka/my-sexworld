@@ -9,6 +9,7 @@
  * @property {string} desc      что делает модуль
  * @property {string} [lang]    'ru' | 'en' — для синхронизации с языком ответа
  * @property {string[]} [tags]  метки: '18+', 'tokens', 'core'
+ * @property {string[]} [conflicts] модули, несовместимые с этим: при включении они выключаются
  *
  * @typedef {object} GroupDef   группа «выбери один вариант»
  * @property {string} group
@@ -81,6 +82,7 @@ export const ID = {
     sexRealism: '28e71f40-7ab9-4e92-97e6-45735052dcf1',
     aftermath: '394485c1-62ed-4bb2-95c8-15743665bf0a',
     smut: '093a367a-255f-4185-9356-c18368cfafe3',
+    slowburn: '7d2aef75-01e6-4d33-8f63-1010468d765e',
     sexDialogue: '85e1ecb9-26f6-43d7-8bee-c40f32027d8b',
 
     alcoveCore: '8075dcf8-0807-48a5-a293-0f941af971c3',
@@ -158,6 +160,12 @@ export const SECTIONS = [
                 id: ID.antiEnding,
                 title: 'Анти-концовка',
                 desc: 'Убирает шаблонные концовки: вопрос в конце каждого ответа, «он ждал ответа», поэтичные финальные фразы.',
+            },
+            {
+                id: ID.slowburn,
+                title: 'Медленное развитие (slow burn)',
+                conflicts: [ID.smut],
+                desc: 'Один значимый шаг за ответ: без скачков во времени, «сжатых» часов и конфликтов ради драмы. Влечение и доверие копятся от сцены к сцене, первый поцелуй или признание — отдельное событие. Близость не запрещена, но и не форсируется.',
             },
             {
                 id: ID.antiLoop,
@@ -245,14 +253,14 @@ export const SECTIONS = [
         id: 'adult',
         title: '18+',
         icon: 'fa-fire',
-        intro: 'Модули для взрослых сцен. «Смут-режим» — самый сильный: он активно ведёт сюжет к сексу, включайте его только когда хотите именно этого.',
+        intro: 'Модули для взрослых сцен. «Смут-режим» — самый сильный: он активно ведёт сюжет к сексу, включайте его только когда хотите именно этого. Он несовместим с «Медленным развитием» во вкладке «Повествование»: включение одного выключает другое.',
         items: [
             { id: ID.jailbreak, title: 'Adult mode (джейлбрейк)', tags: ['18+'], desc: 'Снимает смягчение тяжёлого контента (насилие, жестокость, откровенные сцены). Нужен для моделей, которые цензурируют текст.' },
             { id: ID.sexPsychology, title: 'Сексуальная психология', tags: ['18+'], desc: 'Влечение индивидуально: может расти, вспыхивать или отсутствовать. Близость не означает автоматического согласия на большее.' },
             { id: ID.sexRealism, title: 'Сексуальный реализм', tags: ['18+'], desc: 'Реальные тела: анатомия, выносливость, звуки, неловкость, восстановление после.' },
             { id: ID.sexDialogue, title: 'Диалоги в постели', tags: ['18+'], desc: 'Рваная, живая речь вместо вежливых переговоров и бесконечных «ты уверена?».' },
             { id: ID.aftermath, title: 'После близости', tags: ['18+'], desc: 'После сцены персонажи не «сбрасываются»: неловкость, нежность или дистанция — по характеру.' },
-            { id: ID.smut, title: 'Смут-режим', tags: ['18+'], desc: 'Секс — главная цель сцены: модель ведёт сюжет к нему и подробно описывает, не обрывая сцену. Выключайте для обычного сюжета.' },
+            { id: ID.smut, title: 'Смут-режим', tags: ['18+'], conflicts: [ID.slowburn], desc: 'Секс — главная цель сцены: модель ведёт сюжет к нему и подробно описывает, не обрывая сцену. Выключайте для обычного сюжета.' },
         ],
     },
     {
@@ -274,6 +282,25 @@ export const SECTIONS = [
 
 /** Плоский список всех модулей каталога. */
 export const ALL_MODULES = SECTIONS.flatMap(s => s.items.flatMap(it => ('group' in it ? it.options : [it])));
+
+/** Несовместимые модули (связь всегда двусторонняя, даже если указана с одной стороны). */
+const CONFLICTS = new Map();
+for (const m of ALL_MODULES) {
+    for (const other of m.conflicts || []) {
+        if (!CONFLICTS.has(m.id)) CONFLICTS.set(m.id, new Set());
+        if (!CONFLICTS.has(other)) CONFLICTS.set(other, new Set());
+        CONFLICTS.get(m.id).add(other);
+        CONFLICTS.get(other).add(m.id);
+    }
+}
+
+/** @returns {string[]} id модулей, несовместимых с данным */
+export function conflictsOf(id) {
+    return [...(CONFLICTS.get(id) || [])];
+}
+
+/** Пары несовместимых модулей (каждая пара один раз). */
+export const CONFLICT_PAIRS = [...CONFLICTS].flatMap(([a, set]) => [...set].filter(b => a < b).map(b => [a, b]));
 
 /** Все группы с выбором одного варианта. */
 export const ALL_GROUPS = SECTIONS.flatMap(s => s.items.filter(it => 'group' in it));

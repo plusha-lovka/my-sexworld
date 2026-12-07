@@ -1,12 +1,12 @@
 // Панель SexWorld Suite: окно с вкладками поверх SillyTavern.
 
-import { SECTIONS, ALL_GROUPS, MODULE_BY_ID } from './catalog.js';
+import { SECTIONS, ALL_GROUPS, MODULE_BY_ID, conflictsOf } from './catalog.js';
 import { BUILTIN_PROFILES, ALCOVE_SETUPS } from './profiles.js';
 import { PLAQUES, PACK_TITLES, getAlcoveScripts, renderMarkers, mountPreview } from './alcove.js';
 import { runDiagnostics } from './diagnostics.js';
 import { countTokens, cachedTokens } from './tokens.js';
 import {
-    exists, isEnabled, isDetached, setEnabled, selectInGroup, groupSelection, applyState, snapshotState,
+    exists, isEnabled, isDetached, setEnabled, activeConflicts, selectInGroup, groupSelection, applyState, snapshotState,
     matchesState, getPresetName, getOrderList, getPrompt, setContent, openNativeEditor, savePresetFile,
     canToggle, detectPreset, isReady, isChatCompletion,
 } from './preset.js';
@@ -438,6 +438,7 @@ function renderModule(m) {
                     ${present ? `<button class="sws-btn sws-btn-small sws-btn-icon sws-btn-ghost" data-action="view" data-id="${esc(m.id)}" title="Текст промпта" aria-label="Текст промпта"><i class="fa-solid fa-eye"></i></button>` : ''}
                 </div>
                 <div class="sws-module-desc">${esc(m.desc)}</div>
+                ${conflictsOf(m.id).length ? `<div class="sws-module-conflict">Не сочетается с ${conflictsOf(m.id).length > 1 ? 'модулями' : 'модулем'} ${conflictsOf(m.id).map(x => `«${esc(MODULE_BY_ID[x]?.title || x)}»`).join(', ')}: включение выключит ${conflictsOf(m.id).length > 1 ? 'их' : 'его'}.</div>` : ''}
             </div>
         </div>`;
 }
@@ -917,7 +918,12 @@ function onChange(e) {
             const group = ALL_GROUPS.find(g => g.options.some(o => o.id === id));
             if (group && el.checked) { selectInGroup(group.group, id, { syncLanguage: settings.syncLanguage }); render(); return; }
         }
+        const switchedOff = el.checked ? activeConflicts(id) : [];
         setEnabled(id, el.checked);
+        if (switchedOff.length) {
+            const names = switchedOff.map(x => `«${MODULE_BY_ID[x]?.title || x}»`).join(', ');
+            toastr.info(`${names} ${switchedOff.length > 1 ? 'выключены' : 'выключен'}: не сочетается с модулем «${MODULE_BY_ID[id]?.title || id}».`, 'SexWorld Suite', { timeOut: 4000 });
+        }
         render();
         return;
     }

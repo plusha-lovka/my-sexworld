@@ -1,6 +1,6 @@
 // Проверка конфигурации: конфликты, пропуски и несостыковки между модулями.
 
-import { ALL_GROUPS, ID, MODULE_BY_ID } from './catalog.js';
+import { ALL_GROUPS, ID, MODULE_BY_ID, CONFLICT_PAIRS } from './catalog.js';
 import { exists, isEnabled, groupSelection, isChatCompletion, isReady, detectPreset } from './preset.js';
 
 /**
@@ -103,6 +103,18 @@ export function runDiagnostics(ctx = {}) {
     }
     if (isEnabled(ID.alcoveAdult) && exists(ID.smut) && !isEnabled(ID.sexPsychology) && !isEnabled(ID.smut)) {
         issues.push({ level: 'info', text: '18+ плашки включены, но 18+ модули выключены — трекер будет появляться редко.' });
+    }
+
+    // Несовместимые модули включены одновременно (например, в самом файле пресета 1.0.21)
+    for (const [a, b] of CONFLICT_PAIRS) {
+        if (!exists(a) || !exists(b) || !isEnabled(a) || !isEnabled(b)) continue;
+        // предпочитаем оставить более мягкий модуль: slow burn, а не смут-режим
+        const [keep, drop] = b === ID.smut ? [a, b] : a === ID.smut ? [b, a] : [a, b];
+        issues.push({
+            level: 'warn',
+            text: `«${MODULE_BY_ID[a].title}» и «${MODULE_BY_ID[b].title}» включены одновременно — они несовместимы, модель получит противоречивые инструкции.`,
+            fix: { label: `Выключить «${MODULE_BY_ID[drop].title}»`, state: { [keep]: true, [drop]: false } },
+        });
     }
 
     // 18+

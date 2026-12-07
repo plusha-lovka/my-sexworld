@@ -3,7 +3,7 @@
 // меняется enabled в prompt_order активного персонажа/глобального порядка.
 
 import { getContext, getPromptManager, oai_settings } from './st.js';
-import { ALL_GROUPS, MODULE_BY_ID, SIGNATURE_IDS, groupOf } from './catalog.js';
+import { ALL_GROUPS, MODULE_BY_ID, SIGNATURE_IDS, groupOf, conflictsOf } from './catalog.js';
 
 const listeners = new Set();
 
@@ -100,9 +100,16 @@ function commit() {
 }
 
 export function setEnabled(id, value) {
-    const changed = setEnabledRaw(id, value);
+    let changed = setEnabledRaw(id, value);
+    // включаем модуль — выключаем несовместимые с ним (например, slow burn и смут-режим)
+    if (value) for (const other of conflictsOf(id)) changed = setEnabledRaw(other, false) || changed;
     if (changed) commit();
     return changed;
+}
+
+/** Какие из несовместимых с id модулей сейчас включены (их выключит setEnabled(id, true)). */
+export function activeConflicts(id) {
+    return conflictsOf(id).filter(other => exists(other) && isEnabled(other));
 }
 
 /** Включает в группе ровно один вариант (или ни одного, если id = null). */
